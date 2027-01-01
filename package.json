@@ -1,0 +1,10 @@
+{
+  "name": "clip-prompt-bridge",
+  "version": "1.0.0",
+  "description": "Drawing + rough idea -> checked image-to-video prompt from a local LM Studio vision model -> ComfyUI job.",
+  "type": "module",
+  "bin": { "clip-prompt-bridge": "bridge.mjs" },
+  "scripts": { "test": "node --test test/", "demo": "node test/demo.mjs" },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}
