@@ -24,7 +24,7 @@ One script, `bridge.mjs`, no dependencies (Node 20+).
 
 ## Rules the script enforces on the model answer
 - 12 to 80 words.
-- Exactly one movement, no sequences ("then", "after that").
+- One movement (the usual second ones are caught by a word list), no sequences ("then", "after that").
 - Says what stays still.
 - No camera movement (pan, zoom, dolly, orbit, tilt, tracking). "no zoom" is fine.
 - No new objects (nothing appears, enters, emerges).
@@ -34,6 +34,6 @@ original idea is used. The script never stops because of LM Studio.
 ## Safety
 - Only loopback addresses are contacted unless `--allow-remote` is passed. Do not pass it
   unless the user asks.
-- After a good answer the LM Studio model is unloaded (best effort) so ComfyUI gets the
+- Once the model has answered, it is unloaded (best effort; not in a dry run) so ComfyUI gets the
   graphics memory. `--keep-model` skips this.
 - Exit codes: 0 ok, 1 bad input, 2 ComfyUI refused or is unreachable.
