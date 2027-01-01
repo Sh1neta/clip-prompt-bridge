@@ -1,5 +1,4 @@
 {
-  "_comment": "Shape example only. Export your own image-to-video workflow from ComfyUI with 'Export (API)', then put {{IMAGE}} where the input image name goes and {{PROMPT}} where the positive prompt goes.",
-  "10": { "class_type": "LoadImage", "inputs": { "image": "{{IMAGE}}" } },
+  "10": { "class_type": "LoadImage", "inputs": { "image": "{{IMAGE}}" }, "_meta": { "title": "Shape example only: export your own workflow with Export (API)" } },
   "20": { "class_type": "CLIPTextEncode", "inputs": { "text": "{{PROMPT}}", "clip": ["30", 0] } }
 }

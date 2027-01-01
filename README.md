@@ -26,7 +26,7 @@ Good model answer:
 ```
 $ node bridge.mjs --image examples/lantern.png --idea "lantern moves a bit in the wind" --workflow examples/workflow.example.json   (fake LM Studio: good)
 {
-  "prompt": "A paper lantern on a wooden porch sways gently on its string. The porch, the chair and the night sky stay completely still. Static camera, no zoom.",
+  "prompt": "An orange paper lantern hangs from a thin black string and sways gently from side to side. The cream background and the brown floor strip stay completely still. Static camera, no zoom.",
   "source": "model",
   "reasons": [],
   "unloaded": true,
@@ -85,20 +85,22 @@ agent when and how to run it.
   base64 data URL. The model must answer JSON: `{"prompt", "motion", "still"}`.
 - **Check the answer** (`checkAnswer` in `bridge.mjs`): 12 to 80 words; `motion` is one
   short clause without "and" or commas and appears in the prompt; `still` is not empty and
-  the prompt says what stays still; no "then" sequences; no camera movement words
-  (negated ones like "no zoom" are allowed); no words that bring in new things
+  the prompt says what stays still; no "then" sequences; no second movement; no camera
+  movement (forbidding it, like "no zoom", is allowed); no words that bring in new things
   ("appears", "enters", "suddenly", "new" ...).
 - **Fall back.** Offline, timeout, HTTP error, invalid JSON or any broken rule: your
   original idea is sent unchanged, and `reasons` in the output says why.
-- **Free graphics memory.** After a good answer it calls LM Studio's
+- **Free graphics memory.** As soon as the model has answered, good or bad, it calls LM Studio's
   `POST /api/v1/models/unload` so the model leaves the GPU before ComfyUI starts.
   This is best effort: if your LM Studio version does not have this endpoint,
-  `unloaded` is `false` and the job still goes out.
-- **Hand over.** Uploads the drawing with `POST /upload/image`, fills the placeholders in
+  `unloaded` is `false` and the job still goes out. A dry run leaves the model loaded.
+  After a timeout it can only unload the model if you named it with `--model`.
+- **Hand over.** Uploads the drawing with `POST /upload/image` (never overwriting a file), fills the placeholders in
   your workflow and queues it with `POST /prompt`. If ComfyUI refuses the job, the script
   prints ComfyUI's reason and exits with code 2.
 - **Loopback only.** Any address that is not `localhost`, `127.x.x.x` or `::1` is refused
-  unless you pass `--allow-remote`.
+  unless you pass `--allow-remote`. Redirects are refused, so a local address cannot pass
+  your drawing on to another computer.
 
 ## Tests
 
@@ -106,17 +108,18 @@ agent when and how to run it.
 npm test
 ```
 
-15 tests with `node --test`. They start fake LM Studio and ComfyUI servers on random
+17 tests with `node --test`. They start fake LM Studio and ComfyUI servers on random
 loopback ports and cover: a good run, rule breaks, invalid JSON from both programs,
 a reply without JSON, HTTP 500, timeout, LM Studio and ComfyUI offline, a refused ComfyUI
 job, remote address refusal, dry run, and bad input.
 
 ## Limits
 
-- The "no new objects" check is a word list. It catches the usual ways a model adds
-  things, not every one.
+- The checks for the camera, new objects and a second movement are word lists. They catch
+  the usual cases, not every one.
 - It queues the job and returns. It does not wait for the video or download it.
-- Tested only against fake servers, not against a real LM Studio or ComfyUI.
+- Tested only against fake servers, not against a real LM Studio or ComfyUI. Refusing
+  redirects and starting through a link have no test yet.
 
 ## Licence
 

@@ -1,7 +1,7 @@
 // Tiny fake LM Studio and ComfyUI servers on random loopback ports, for tests and the demo.
 import { createServer } from 'node:http';
 
-function serve(handler) {
+export function serve(handler) {
   const calls = [];
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -27,9 +27,9 @@ export function fakeLm({ mode = 'good', reply } = {}) {
     if (mode === 'http-500') return json(res, 500, { error: 'model crashed' });
     if (mode === 'invalid-json') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"choices": [oops'); }
     const good = {
-      prompt: 'A paper lantern on a wooden porch sways gently on its string. The porch, the chair and the night sky stay completely still. Static camera, no zoom.',
-      motion: 'sways gently on its string',
-      still: ['porch', 'chair', 'night sky'],
+      prompt: 'An orange paper lantern hangs from a thin black string and sways gently from side to side. The cream background and the brown floor strip stay completely still. Static camera, no zoom.',
+      motion: 'sways gently from side to side',
+      still: ['cream background', 'brown floor strip'],
     };
     const bad = { prompt: 'The camera pans left as a bird suddenly appears and the lantern sways, then it spins.', motion: 'sways and spins', still: [] };
     const text = reply ?? '```json\n' + JSON.stringify(mode === 'bad-rules' ? bad : good) + '\n```';

@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkAnswer, parseAnswer, assertLocal, fillWorkflow } from '../bridge.mjs';
+import { checkAnswer, parseAnswer, parseArgs, assertLocal, fillWorkflow } from '../bridge.mjs';
 import { fakeLm, fakeComfy } from './mocks.mjs';
 
 const BRIDGE = fileURLToPath(new URL('../bridge.mjs', import.meta.url));
@@ -42,9 +42,9 @@ test('good model answer goes to ComfyUI with prompt and image filled in', () => 
   const sent = JSON.parse(comfy.calls.find((c) => c.url === '/prompt').body).prompt;
   assert.match(sent[2].inputs.text, /sways gently/);
   assert.equal(sent[1].inputs.image, 'drawing.png');
-  // the model is unloaded before ComfyUI gets the job
-  const order = [...lm.calls, ...comfy.calls].map((c) => c.url);
-  assert.ok(order.includes('/api/v1/models/unload'));
+  assert.ok(lm.calls.some((c) => c.url === '/api/v1/models/unload'));
+  const upload = comfy.calls.find((c) => c.url === '/upload/image').body.toString('latin1');
+  assert.ok(!upload.includes('overwrite')); // ComfyUI then renames instead of replacing a file of the user
 }));
 
 test('answer that breaks the rules falls back to the original idea', () => withServers({ mode: 'bad-rules' }, {}, async (lm, comfy) => {
@@ -52,7 +52,7 @@ test('answer that breaks the rules falls back to the original idea', () => withS
   assert.equal(r.code, 0);
   assert.equal(r.json.source, 'fallback');
   assert.equal(r.json.prompt, 'the lantern sways');
-  assert.equal(r.json.unloaded, false);
+  assert.equal(r.json.unloaded, true); // ComfyUI needs the memory after a fallback, too
   assert.ok(r.json.reasons.some((x) => x.includes('camera')));
   assert.match(JSON.parse(comfy.calls.at(-1).body).prompt[2].inputs.text, /^the lantern sways$/);
 }));
@@ -123,15 +123,39 @@ test('dry run never contacts ComfyUI', () => withServers({}, {}, async (lm, comf
   assert.equal(r.code, 0);
   assert.equal(comfy.calls.length, 0);
   assert.equal(r.json.prompt_id, undefined);
+  assert.equal(r.json.unloaded, false);
 }));
 
 test('missing input and bad workflow are rejected', async () => {
   assert.equal((await run(['--idea', 'x', '--workflow', WF])).code, 1);
   const noPh = join(dir, 'noph.json');
-  await writeFile(noPh, '{"1":{"inputs":{"text":"fixed"}}}');
+  await writeFile(noPh, '{"1":{"class_type":"CLIPTextEncode","inputs":{"text":"fixed"}}}');
   const r = await run(['--image', IMAGE, '--idea', 'x', '--workflow', noPh]);
   assert.equal(r.code, 1);
   assert.match(r.err, /placeholder/);
+  const only = async (name, nodes, re) => {
+    const f = join(dir, name); await writeFile(f, '\uFEFF' + JSON.stringify(nodes));
+    const x = await run(['--image', IMAGE, '--idea', 'x', '--workflow', f]); assert.equal(x.code, 1); assert.match(x.err, re);
+  };
+  const text = { class_type: 'CLIPTextEncode', inputs: { text: '{{PROMPT}}' } };
+  await only('noimage.json', { 1: text }, /\{\{IMAGE\}\}/);
+  await only('comment.json', { _comment: '{{IMAGE}}', 1: text }, /_comment.*not a node/);
+  assert.throws(() => parseArgs(['--dry-rum']), /unknown option --dry-rum/);
+  assert.equal(parseArgs(['--lm', 'http://localhost:1234/v1/']).lm, 'http://localhost:1234');
+});
+
+test('camera, new-object and movement rules read the sentence, not single words', () => {
+  const ans = (extra) => checkAnswer({ prompt: `A red kite tugs at its line above the hill. The hill, grass and clouds stay still. ${extra}`, motion: 'tugs at its line', still: ['hill'] });
+  for (const fine of ['The camera does not move, pan or zoom.', 'Static camera without any kind of zoom or pan.', 'The frying pan stays still.', 'No new objects appear.', 'Fixed camera while the kite is in the air.', 'Nothing else moves.'])
+    assert.deepEqual(ans(fine), [], fine);
+  for (const move of ['The camera slowly moves closer.', 'The camera gently glides around the hill.', 'Smooth pan across the hill.', 'No zoom, the camera pans left.', 'The view slowly rotates.'])
+    assert.ok(ans(move).some((e) => /camera movement/.test(e)), move);
+  assert.ok(ans('The tree sways in the wind.').some((e) => /second movement/.test(e)));
+  assert.ok(ans('No zoom. A bird appears.').some((e) => /new object/.test(e)));
+});
+
+test('JSON after braces in the reasoning is found', () => {
+  assert.deepEqual(parseAnswer('I use {motion}. Answer: {"prompt":"x"}'), { prompt: 'x' });
 });
 
 test('checkAnswer rules', () => {
